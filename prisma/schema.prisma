@@ -1,0 +1,273 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum Role {
+  Admin
+  FleetManager
+  Driver
+  SafetyOfficer
+  FinancialAnalyst
+}
+
+enum VehicleStatus {
+  Available
+  OnTrip
+  InShop
+  Retired
+}
+
+enum DriverStatus {
+  Available
+  OnTrip
+  Suspended
+}
+
+enum TripStatus {
+  Draft
+  Assigned
+  Dispatched
+  InProgress
+  Completed
+  Cancelled
+}
+
+enum MaintenanceType {
+  OilChange
+  TyreReplacement
+  EngineRepair
+  BrakeService
+  Battery
+  GeneralService
+}
+
+enum MaintenanceStatus {
+  Open
+  InProgress
+  Completed
+}
+
+enum ExpenseCategory {
+  Fuel
+  Maintenance
+  Parking
+  Toll
+  Fine
+  Insurance
+  Other
+}
+
+enum DocType {
+  Insurance
+  RC
+  Fitness
+  Permit
+  Pollution
+}
+
+enum NotificationType {
+  LicenseExpiry
+  InsuranceExpiry
+  TripAssigned
+  MaintenanceDue
+  TripCompleted
+  System
+}
+
+model User {
+  id           String     @id @default(uuid())
+  email        String     @unique
+  passwordHash String
+  name         String
+  role         Role       @default(FleetManager)
+  refreshToken String?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  auditLogs    AuditLog[]
+  expenses     Expense[]
+
+  @@map("users")
+}
+
+model Vehicle {
+  id                String            @id @default(uuid())
+  regNumber         String            @unique
+  name              String
+  model             String
+  manufacturer      String
+  type              String // Truck, Van, Trailer, etc.
+  capacity          Float // In metric tons
+  odometer          Float
+  fuelType          String // Diesel, Petrol, Electric, CNG
+  acquisitionCost   Float
+  purchaseDate      DateTime
+  insuranceExpiry   DateTime
+  fitnessExpiry     DateTime
+  region            String
+  status            VehicleStatus     @default(Available)
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+  trips             Trip[]
+  maintenanceLogs   MaintenanceLog[]
+  fuelLogs          FuelLog[]
+  documents         VehicleDocument[]
+
+  @@index([status])
+  @@index([region])
+  @@map("vehicles")
+}
+
+model Driver {
+  id               String       @id @default(uuid())
+  name             String
+  photoUrl         String?
+  licenseNumber    String       @unique
+  licenseCategory  String
+  licenseExpiry    DateTime
+  phone            String
+  email            String       @unique
+  address          String
+  emergencyContact String
+  experienceYrs    Int
+  joiningDate      DateTime
+  safetyScore      Float        @default(100.0)
+  status           DriverStatus @default(Available)
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+  trips            Trip[]
+  fuelLogs         FuelLog[]
+  expenses         Expense[]
+
+  @@index([status])
+  @@map("drivers")
+}
+
+model Trip {
+  id              String            @id @default(uuid())
+  code            String            @unique
+  status          TripStatus        @default(Draft)
+  vehicleId       String
+  vehicle         Vehicle           @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  driverId        String
+  driver          Driver            @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  source          String
+  destination     String
+  cargoType       String
+  cargoWeight     Float
+  plannedDistance Float
+  actualDistance  Float?
+  estRevenue      Float
+  actRevenue      Float?
+  fuelUsed        Float?
+  avgMileage      Float?
+  notes           String?
+  dispatchDate    DateTime?
+  completionDate  DateTime?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  fuelLogs        FuelLog[]
+  expenses        Expense[]
+
+  @@index([status])
+  @@map("trips")
+}
+
+model MaintenanceLog {
+  id              String            @id @default(uuid())
+  vehicleId       String
+  vehicle         Vehicle           @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  type            MaintenanceType
+  maintenanceDate DateTime
+  garage          String
+  technician      String
+  estCost         Float
+  actCost         Float?
+  status          MaintenanceStatus @default(Open)
+  notes           String?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  @@index([status])
+  @@map("maintenance_logs")
+}
+
+model FuelLog {
+  id              String   @id @default(uuid())
+  date            DateTime
+  vehicleId       String
+  vehicle         Vehicle  @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  driverId        String
+  driver          Driver   @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  tripId          String?
+  trip            Trip?    @relation(fields: [tripId], references: [id], onDelete: SetNull)
+  fuelStation     String
+  liters          Float
+  pricePerLiter   Float
+  cost            Float
+  odometerReading Float
+  createdAt       DateTime @default(now())
+
+  @@map("fuel_logs")
+}
+
+model Expense {
+  id          String          @id @default(uuid())
+  amount      Float
+  category    ExpenseCategory
+  date        DateTime
+  vehicleId   String?
+  vehicle     Vehicle?        @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  driverId    String?
+  driver      Driver?         @relation(fields: [driverId], references: [id], onDelete: SetNull)
+  tripId      String?
+  trip        Trip?           @relation(fields: [tripId], references: [id], onDelete: SetNull)
+  userId      String
+  user        User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  description String?
+  createdAt   DateTime        @default(now())
+
+  @@index([category])
+  @@map("expenses")
+}
+
+model VehicleDocument {
+  id         String   @id @default(uuid())
+  vehicleId  String
+  vehicle    Vehicle  @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  docType    DocType
+  docUrl     String
+  docNumber  String
+  issueDate  DateTime
+  expiryDate DateTime
+  createdAt  DateTime @default(now())
+
+  @@map("vehicle_documents")
+}
+
+model Notification {
+  id        String           @id @default(uuid())
+  type      NotificationType
+  message   String
+  read      Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  @@index([read])
+  @@map("notifications")
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action    String
+  details   String?
+  ipAddress String?
+  createdAt DateTime @default(now())
+
+  @@map("audit_logs")
+}
